@@ -142,12 +142,13 @@
                 armid = idrange
                 idrange = 0
 
+                Dim anchorLength As Single = tempsum(armid)
                 tempsum(armid) = 0
                 For j As Integer = 1 To data_count
                     If tempsum(j) = 0 Then
                         temp1(j) = 0
                     Else
-                        temp1(j) = ((tempsum(armid) - tempsum(j)) ^ 2 + (tempdiv(armid) - tempdiv(j)) ^ 2) ^ 0.5
+                        temp1(j) = ((anchorLength - tempsum(j)) ^ 2 + (tempdiv(armid) - tempdiv(j)) ^ 2) ^ 0.5
                     End If
                 Next
                 '清空最小值
@@ -209,12 +210,13 @@
                 armid = idrange
                 idrange = 0
 
+                Dim anchorLength As Single = tempsum(armid)
                 tempsum(armid) = 0
                 For j As Integer = 1 To data_count
                     If tempsum(j) = 0 Then
                         temp1(j) = 0
                     Else
-                        temp1(j) = ((tempsum(armid) - tempsum(j)) ^ 2 + (tempdiv(armid) - tempdiv(j)) ^ 2) ^ 0.5
+                        temp1(j) = ((anchorLength - tempsum(j)) ^ 2 + (tempdiv(armid) - tempdiv(j)) ^ 2) ^ 0.5
                     End If
                 Next
                 '清空最小值
