@@ -237,6 +237,7 @@ Partial Class Form_analysis
         ' SplitContainer1
         ' 
         SplitContainer1.Anchor = AnchorStyles.Top Or AnchorStyles.Bottom Or AnchorStyles.Left Or AnchorStyles.Right
+        SplitContainer1.FixedPanel = FixedPanel.Panel1
         SplitContainer1.Location = New Point(0, 30)
         SplitContainer1.Margin = New Padding(3, 4, 3, 4)
         SplitContainer1.Name = "SplitContainer1"
@@ -244,6 +245,7 @@ Partial Class Form_analysis
         ' 
         ' SplitContainer1.Panel1
         ' 
+        SplitContainer1.Panel1.AutoScroll = True
         SplitContainer1.Panel1.Controls.Add(PictureBox1)
         ' 
         ' SplitContainer1.Panel2
@@ -252,13 +254,15 @@ Partial Class Form_analysis
         SplitContainer1.Panel2.Controls.Add(GroupBox1)
         SplitContainer1.Panel2.Controls.Add(RichTextBox1)
         SplitContainer1.Size = New Size(850, 613)
-        SplitContainer1.SplitterDistance = 358
         SplitContainer1.SplitterWidth = 5
+        SplitContainer1.SplitterDistance = 358
+        SplitContainer1.Panel1MinSize = 160
+        SplitContainer1.Panel2MinSize = 250
         SplitContainer1.TabIndex = 13
         ' 
         ' GroupBox2
         ' 
-        GroupBox2.Anchor = AnchorStyles.Top Or AnchorStyles.Bottom Or AnchorStyles.Left
+        GroupBox2.Anchor = AnchorStyles.Top Or AnchorStyles.Left
         GroupBox2.Controls.Add(NumericUpDown3)
         GroupBox2.Controls.Add(Label3)
         GroupBox2.Controls.Add(Button2)
@@ -349,6 +353,7 @@ Partial Class Form_analysis
         Font = New Font("微软雅黑", 9.75F, FontStyle.Regular, GraphicsUnit.Point)
         Icon = CType(resources.GetObject("$this.Icon"), Icon)
         Margin = New Padding(3, 5, 3, 5)
+        MinimumSize = New Size(550, 500)
         Name = "Form_analysis"
         Text = "Analysis"
         MenuStrip1.ResumeLayout(False)
