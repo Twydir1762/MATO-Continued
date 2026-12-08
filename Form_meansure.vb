@@ -1185,7 +1185,7 @@ Public Class Form_meansure
                 Case 1
                     draw_lines(e.Graphics, 1, ListView1, False)
             End Select
-            DrawEditablePoints(e.Graphics)
+            DrawEditablePoints(e)
 
         Catch ex As Exception
             System.Windows.Forms.MessageBox.Show(ex.Message)

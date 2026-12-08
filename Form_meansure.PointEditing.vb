@@ -5,6 +5,8 @@ Partial Public Class Form_meansure
         .CheckOnClick = True, .DisplayStyle = ToolStripItemDisplayStyle.Image,
         .AccessibleName = "Edit points",
         .ToolTipText = "Edit points: Enter applies and exits, Delete removes, Ctrl+Z undoes"}
+    Private Const PointHitRadiusSquared As Integer = 9 * 9
+    Private selectedEditGroup As my_points
     Private selectedEditArm As Integer
     Private selectedEditPoint As Integer = -1
     Private dragSnapshot As PointEditSnapshot
@@ -44,15 +46,10 @@ Partial Public Class Form_meansure
 
     Private Sub TogglePointEditing(sender As Object, e As EventArgs)
         CancelPointDrag()
+        selectedEditGroup = Nothing
         selectedEditPoint = -1
         pointUndo.Clear()
         If editPointsButton.Checked Then
-            If EditList.SelectedIndices.Count <> 1 OrElse
-                (mode_type = 0 AndAlso EditList.SelectedItems(0).SubItems(2).Text <> "lines") Then
-                editPointsButton.Checked = False
-                ToolStripStatusLabel1.Text = If(mode_type = 0, "Select a saved line measurement first", "Select a chromosome first")
-                Return
-            End If
             StopWheelZoom()
             bPictureBoxDragging = False
             in_meansure = False
@@ -70,18 +67,12 @@ Partial Public Class Form_meansure
     End Sub
 
     Private Sub EditSelectionChanged(sender As Object, e As EventArgs)
+        If Not EditingPoints OrElse sender IsNot EditList Then Return
         CancelPointDrag()
+        selectedEditGroup = Nothing
         selectedEditPoint = -1
-        pointUndo.Clear()
-        Picture.Invalidate()
+        Picture.InvalidatePreview()
     End Sub
-
-    Private Function SelectedEditId() As Integer
-        If Not EditingPoints OrElse EditList.SelectedIndices.Count <> 1 Then Return 0
-        Dim id = EditList.SelectedIndices(0) + 1
-        If id > data_count Then Return 0
-        Return id
-    End Function
 
     Private Function ArmPoints(group As my_points, arm As Integer) As Point()
         Return If(arm = 1, group.points_group_1, group.points_group_2)
@@ -118,38 +109,47 @@ Partial Public Class Form_meansure
         Return length
     End Function
 
-    Private Function FindEditPoint(group As my_points, position As Point) As Integer
-        Dim nearest As Double = 9 * 9
-        Dim found As Integer = -1
-        For arm = 1 To 2
-            If Not IsEditableArm(group, arm) Then Continue For
-            Dim points = ArmPoints(group, arm)
-            For i = 0 To ArmCount(group, arm)
-                Dim dx = position.X - points(i).X * CDbl(zoom_radio)
-                Dim dy = position.Y - points(i).Y * CDbl(zoom_radio)
-                Dim distance = dx * dx + dy * dy
-                If distance <= nearest Then
+    Private Function FindEditPoint(position As Point) As (Id As Integer, Arm As Integer, Index As Integer)
+        Dim nearest As Double = PointHitRadiusSquared
+        Dim hit As (Id As Integer, Arm As Integer, Index As Integer)
+        For id = 1 To Math.Min(data_count, EditList.Items.Count)
+            Dim group = TryCast(points_group(id), my_points)
+            If group Is Nothing Then Continue For
+            For arm = 1 To 2
+                If Not IsEditableArm(group, arm) Then Continue For
+                Dim points = ArmPoints(group, arm)
+                For i = 0 To ArmCount(group, arm)
+                    Dim dx = position.X - points(i).X * CDbl(zoom_radio)
+                    Dim dy = position.Y - points(i).Y * CDbl(zoom_radio)
+                    Dim distance = dx * dx + dy * dy
+                    If distance > nearest OrElse (distance = nearest AndAlso hit.Id <> 0) Then Continue For
                     nearest = distance
-                    selectedEditArm = arm
-                    found = i
-                End If
+                    hit = (id, arm, i)
+                Next
             Next
         Next
-        Return found
+        Return hit
     End Function
 
     Private Function EditPointsMouseDown(e As MouseEventArgs) As Boolean
         If Not EditingPoints OrElse e.Button = MouseButtons.Middle Then Return False
         If e.Button <> MouseButtons.Left Then Return True
-        Dim id = SelectedEditId()
-        If id = 0 Then Return True
-        selectedEditPoint = FindEditPoint(DirectCast(points_group(id), my_points), e.Location)
-        If selectedEditPoint >= 0 AndAlso e.Clicks = 1 Then
-            StopWheelZoom()
-            dragSnapshot = CapturePointEdit(id, selectedEditArm)
-            Picture.Capture = True
+        Dim hit = FindEditPoint(e.Location)
+        If hit.Id = 0 Then
+            selectedEditGroup = Nothing
+            selectedEditPoint = -1
+        Else
+            EditList.Items(hit.Id - 1).Selected = True
+            selectedEditGroup = DirectCast(points_group(hit.Id), my_points)
+            selectedEditArm = hit.Arm
+            selectedEditPoint = hit.Index
+            If e.Clicks = 1 Then
+                StopWheelZoom()
+                dragSnapshot = CapturePointEdit(hit.Id, hit.Arm)
+                Picture.Capture = True
+            End If
         End If
-        Picture.Invalidate()
+        Picture.InvalidatePreview()
         Return True
     End Function
 
@@ -198,44 +198,50 @@ Partial Public Class Form_meansure
     Private Sub InsertEditablePoint(e As MouseEventArgs)
         If e.Button <> MouseButtons.Left Then Return
         CancelPointDrag()
-        Dim id = SelectedEditId()
-        If id = 0 Then Return
-        Dim group = DirectCast(points_group(id), my_points)
-        If FindEditPoint(group, e.Location) >= 0 Then Return
-        Dim bestDistance As Double = 9 * 9
-        Dim insertAt As Integer = -1
-        Dim insertArm As Integer = 0
+        If FindEditPoint(e.Location).Id <> 0 Then Return
+        Dim bestDistance As Double = PointHitRadiusSquared
+        Dim id As Integer = 0
+        Dim insertAt As Integer
+        Dim insertArm As Integer
         Dim inserted As Point
-        For arm = 1 To 2
-            If Not IsEditableArm(group, arm) Then Continue For
-            Dim points = ArmPoints(group, arm)
-            Dim count = ArmCount(group, arm)
-            If count >= points.Length - 1 Then Continue For
-            For i = 0 To count - 1
-                Dim ax = points(i).X * CDbl(zoom_radio)
-                Dim ay = points(i).Y * CDbl(zoom_radio)
-                Dim dx = (points(i + 1).X - points(i).X) * CDbl(zoom_radio)
-                Dim dy = (points(i + 1).Y - points(i).Y) * CDbl(zoom_radio)
-                Dim squaredLength = dx * dx + dy * dy
-                If squaredLength = 0 Then Continue For
-                Dim fraction = Math.Clamp(((e.X - ax) * dx + (e.Y - ay) * dy) / squaredLength, 0.0, 1.0)
-                Dim x = ax + fraction * dx
-                Dim y = ay + fraction * dy
-                Dim distance = (e.X - x) ^ 2 + (e.Y - y) ^ 2
-                If distance <= bestDistance Then
-                    bestDistance = distance
-                    insertAt = i + 1
-                    insertArm = arm
-                    inserted = New Point(CInt(x / zoom_radio), CInt(y / zoom_radio))
-                End If
+        For candidate = 1 To Math.Min(data_count, EditList.Items.Count)
+            Dim candidateGroup = TryCast(points_group(candidate), my_points)
+            If candidateGroup Is Nothing Then Continue For
+            For arm = 1 To 2
+                If Not IsEditableArm(candidateGroup, arm) Then Continue For
+                Dim points = ArmPoints(candidateGroup, arm)
+                Dim count = ArmCount(candidateGroup, arm)
+                If count >= points.Length - 1 Then Continue For
+                For i = 0 To count - 1
+                    Dim ax = points(i).X * CDbl(zoom_radio)
+                    Dim ay = points(i).Y * CDbl(zoom_radio)
+                    Dim dx = (points(i + 1).X - points(i).X) * CDbl(zoom_radio)
+                    Dim dy = (points(i + 1).Y - points(i).Y) * CDbl(zoom_radio)
+                    Dim squaredLength = dx * dx + dy * dy
+                    If squaredLength = 0 Then Continue For
+                    Dim fraction = Math.Clamp(((e.X - ax) * dx + (e.Y - ay) * dy) / squaredLength, 0.0, 1.0)
+                    Dim x = ax + fraction * dx
+                    Dim y = ay + fraction * dy
+                    Dim distance = (e.X - x) ^ 2 + (e.Y - y) ^ 2
+                    If distance < bestDistance OrElse (distance = bestDistance AndAlso id = 0) Then
+                        bestDistance = distance
+                        id = candidate
+                        insertAt = i + 1
+                        insertArm = arm
+                        inserted = New Point(CInt(x / zoom_radio), CInt(y / zoom_radio))
+                    End If
+                Next
             Next
         Next
-        If insertAt < 0 Then Return
+        If id = 0 Then Return
+        EditList.Items(id - 1).Selected = True
+        Dim group = DirectCast(points_group(id), my_points)
         Dim snapshot = CapturePointEdit(id, insertArm)
         Dim target = ArmPoints(group, insertArm)
         Array.Copy(target, insertAt, target, insertAt + 1, snapshot.Count - insertAt + 1)
         target(insertAt) = inserted
         SetArmCount(group, insertArm, snapshot.Count + 1)
+        selectedEditGroup = group
         selectedEditArm = insertArm
         selectedEditPoint = insertAt
         CommitPointEdit(snapshot)
@@ -274,11 +280,12 @@ Partial Public Class Form_meansure
 
     Private Sub DeleteEditablePoint()
         CancelPointDrag()
-        Dim id = SelectedEditId()
-        If id = 0 OrElse selectedEditPoint < 0 Then Return
-        Dim group = DirectCast(points_group(id), my_points)
+        If selectedEditGroup Is Nothing OrElse selectedEditPoint < 0 Then Return
+        Dim group = selectedEditGroup
+        Dim id = FindGroupId(group)
+        If id = 0 OrElse Not IsEditableArm(group, selectedEditArm) Then Return
         Dim count = ArmCount(group, selectedEditArm)
-        If Not IsEditableArm(group, selectedEditArm) Then Return
+        If selectedEditPoint > count Then Return
         Dim snapshot = CapturePointEdit(id, selectedEditArm)
         Dim target = ArmPoints(group, selectedEditArm)
         If count = 1 Then
@@ -294,7 +301,7 @@ Partial Public Class Form_meansure
     End Sub
 
     Private Function FindGroupId(group As my_points) As Integer
-        For id = 1 To data_count
+        For id = 1 To Math.Min(data_count, EditList.Items.Count)
             If points_group(id) Is group Then Return id
         Next
         Return 0
@@ -324,10 +331,8 @@ Partial Public Class Form_meansure
 
     Private Sub RestorePointEdit(snapshot As PointEditSnapshot)
         Dim id = FindGroupId(snapshot.Group)
-        If id = 0 Then
-            pointUndo.Clear()
-            Return
-        End If
+        If id = 0 Then Return
+        EditList.Items(id - 1).Selected = True
         Array.Copy(snapshot.Points, ArmPoints(snapshot.Group, snapshot.Arm), snapshot.Points.Length)
         SetArmCount(snapshot.Group, snapshot.Arm, snapshot.Count)
         If snapshot.Arm = 1 Then
@@ -397,18 +402,24 @@ Partial Public Class Form_meansure
         Picture.Invalidate()
     End Sub
 
-    Private Sub DrawEditablePoints(graphics As Graphics)
-        Dim id = SelectedEditId()
-        If id = 0 Then Return
-        Dim group = DirectCast(points_group(id), my_points)
+    Private Sub DrawEditablePoints(e As PaintEventArgs)
+        If Not EditingPoints Then Return
+        Dim visible = Rectangle.Inflate(e.ClipRectangle, 6, 6)
         Using outline As New Pen(Color.Black, 1)
-            For arm = 1 To 2
-                If Not IsEditableArm(group, arm) Then Continue For
-                Dim points = ArmPoints(group, arm)
-                For i = 0 To ArmCount(group, arm)
-                    Dim marker As New RectangleF(points(i).X * zoom_radio - 5, points(i).Y * zoom_radio - 5, 10, 10)
-                    graphics.FillRectangle(If(arm = selectedEditArm AndAlso i = selectedEditPoint, Brushes.Yellow, Brushes.White), marker)
-                    graphics.DrawRectangle(outline, marker.X, marker.Y, marker.Width, marker.Height)
+            For id = 1 To Math.Min(data_count, EditList.Items.Count)
+                Dim group = TryCast(points_group(id), my_points)
+                If group Is Nothing Then Continue For
+                For arm = 1 To 2
+                    If Not IsEditableArm(group, arm) Then Continue For
+                    Dim points = ArmPoints(group, arm)
+                    For i = 0 To ArmCount(group, arm)
+                        Dim x = points(i).X * zoom_radio
+                        Dim y = points(i).Y * zoom_radio
+                        If x < visible.Left OrElse x >= visible.Right OrElse y < visible.Top OrElse y >= visible.Bottom Then Continue For
+                        Dim selected = group Is selectedEditGroup AndAlso arm = selectedEditArm AndAlso i = selectedEditPoint
+                        e.Graphics.FillRectangle(If(selected, Brushes.Yellow, Brushes.White), x - 5, y - 5, 10, 10)
+                        e.Graphics.DrawRectangle(outline, x - 5, y - 5, 10, 10)
+                    Next
                 Next
             Next
         End Using
