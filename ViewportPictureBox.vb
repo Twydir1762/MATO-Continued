@@ -9,6 +9,7 @@ Friend Class ViewportPictureBox
     Public Event PaintSaved As PaintEventHandler
     Private backgroundLayer As Bitmap
     Private layerValid As Boolean
+    Private grayImage As Bitmap
     Private previewOnly As Boolean
     Private ReadOnly settleTimer As New Timer With {.Interval = 110}
 
@@ -41,11 +42,33 @@ Friend Class ViewportPictureBox
         If disposing Then
             settleTimer.Dispose()
             backgroundLayer?.Dispose()
+            grayImage?.Dispose()
         End If
         MyBase.Dispose(disposing)
     End Sub
 
     Public Event PaintOverlay As PaintEventHandler
+    Friend Property Grayscale As Boolean
+
+    Public Shadows Property Image As Image
+        Get
+            Return MyBase.Image
+        End Get
+        Set(value As Image)
+            grayImage?.Dispose()
+            grayImage = Nothing
+            MyBase.Image = value
+        End Set
+    End Property
+
+    Friend ReadOnly Property DisplayImage As Image
+        Get
+            Dim original = Image
+            If Not Grayscale OrElse original Is Nothing Then Return original
+            If grayImage Is Nothing Then grayImage = Form_meansure.CreateGrayscaleBitmap(original)
+            Return grayImage
+        End Get
+    End Property
 
     Public Sub New()
         SetStyle(ControlStyles.OptimizedDoubleBuffer Or ControlStyles.AllPaintingInWmPaint Or ControlStyles.ResizeRedraw, True)
@@ -215,16 +238,17 @@ Friend Class ViewportPictureBox
             Using graphics As Graphics = System.Drawing.Graphics.FromImage(backgroundLayer)
                 graphics.Clear(BackColor)
                 graphics.TranslateTransform(-visible.X, -visible.Y)
-                If Image IsNot Nothing Then
-                    graphics.InterpolationMode = If(settleTimer.Enabled AndAlso imageBounds.Width > Image.Width,
+                Dim photo = DisplayImage
+                If photo IsNot Nothing Then
+                    graphics.InterpolationMode = If(settleTimer.Enabled AndAlso imageBounds.Width > photo.Width,
                                                     InterpolationMode.NearestNeighbor, InterpolationMode.Bilinear)
                     graphics.PixelOffsetMode = PixelOffsetMode.Half
                     Dim source As New RectangleF(
-                        CSng((visible.X - imageBounds.X) * CDbl(Image.Width) / imageBounds.Width),
-                        CSng((visible.Y - imageBounds.Y) * CDbl(Image.Height) / imageBounds.Height),
-                        CSng(visible.Width * CDbl(Image.Width) / imageBounds.Width),
-                        CSng(visible.Height * CDbl(Image.Height) / imageBounds.Height))
-                    graphics.DrawImage(Image, visible, source.X, source.Y, source.Width, source.Height, GraphicsUnit.Pixel)
+                        CSng((visible.X - imageBounds.X) * CDbl(photo.Width) / imageBounds.Width),
+                        CSng((visible.Y - imageBounds.Y) * CDbl(photo.Height) / imageBounds.Height),
+                        CSng(visible.Width * CDbl(photo.Width) / imageBounds.Width),
+                        CSng(visible.Height * CDbl(photo.Height) / imageBounds.Height))
+                    graphics.DrawImage(photo, visible, source.X, source.Y, source.Width, source.Height, GraphicsUnit.Pixel)
                     graphics.PixelOffsetMode = PixelOffsetMode.Default
                 End If
                 graphics.TranslateTransform(imageBounds.X, imageBounds.Y)

@@ -457,6 +457,7 @@ Partial Class Form_meansure
         ' 
         ' GrayScaleToolStripMenuItem
         ' 
+        GrayScaleToolStripMenuItem.CheckOnClick = True
         GrayScaleToolStripMenuItem.Name = "GrayScaleToolStripMenuItem"
         GrayScaleToolStripMenuItem.Size = New Size(300, 28)
         GrayScaleToolStripMenuItem.Text = "Gray Scale"

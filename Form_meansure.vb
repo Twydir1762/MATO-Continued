@@ -1306,7 +1306,7 @@ Public Class Form_meansure
                     Dim CropRect As New Rectangle(e.X / zoom_radio - 75, e.Y / zoom_radio - 50, 150, 100)
                     Dim g As Graphics = Graphics.FromImage(CropImage)
                     g.SmoothingMode = SmoothingMode.HighSpeed
-                    g.DrawImage(current_bmp, New Rectangle(0, 0, 225, 150), CropRect, GraphicsUnit.Pixel)
+                    g.DrawImage(Picture.DisplayImage, New Rectangle(0, 0, 225, 150), CropRect, GraphicsUnit.Pixel)
                     g.DrawLine(pen_arm_1, New Point(0, 75), New Point(225, 75))
                     g.DrawLine(pen_arm_2, New Point(112, 0), New Point(112, 150))
                     g.Dispose()
@@ -3237,28 +3237,26 @@ Public Class Form_meansure
     '    dec_mat.Dispose()
     '    Return img
     'End Function
-    Public Function ColorMatrixGray(ByRef img As Image) As Image
-        '获得灰度图像
-        Dim g As Graphics = Graphics.FromImage(img)
-        Dim ia As New ImageAttributes()
-        Dim colorMatrix As Single()() = {
-            New Single() {0.3, 0.3, 0.3, 0.0, 0.0},
-            New Single() {0.59, 0.59, 0.59, 0.0, 0.0},
-            New Single() {0.11, 0.11, 0.11, 0.0, 0.0},
-            New Single() {0.0, 0.0, 0.0, 1.0, 0.0},
-            New Single() {0.0, 0.0, 0.0, 0.0, 1.0}
-        }
-        Dim cm As New ColorMatrix(colorMatrix)
-
-        ia.SetColorMatrix(cm, ColorMatrixFlag.Default, ColorAdjustType.Default)
-        g.DrawImage(img, New Rectangle(0, 0, img.Width, img.Height), 0, 0, img.Width, img.Height,
-        GraphicsUnit.Pixel, ia)
-        g.Dispose()
-        Return img
+    Friend Shared Function CreateGrayscaleBitmap(source As Image) As Bitmap
+        Dim gray As New Bitmap(source.Width, source.Height, PixelFormat.Format32bppPArgb)
+        Using graphics = Drawing.Graphics.FromImage(gray), attributes As New ImageAttributes()
+            attributes.SetColorMatrix(New ColorMatrix({
+                New Single() {0.3F, 0.3F, 0.3F, 0, 0},
+                New Single() {0.59F, 0.59F, 0.59F, 0, 0},
+                New Single() {0.11F, 0.11F, 0.11F, 0, 0},
+                New Single() {0, 0, 0, 1, 0},
+                New Single() {0, 0, 0, 0, 1}
+            }))
+            graphics.DrawImage(source, New Rectangle(Point.Empty, source.Size), 0, 0,
+                               source.Width, source.Height, GraphicsUnit.Pixel, attributes)
+        End Using
+        Return gray
     End Function
 
-    Private Sub GrayScaleToolStripMenuItem_Click(sender As Object, e As EventArgs) Handles GrayScaleToolStripMenuItem.Click
-        Picture.Image = ColorMatrixGray(current_bmp)
+    Private Sub GrayScaleChanged(sender As Object, e As EventArgs) Handles GrayScaleToolStripMenuItem.CheckedChanged
+        Picture.Grayscale = GrayScaleToolStripMenuItem.Checked
+        Picture.Invalidate()
+        Analysisform.UpdatePhotoGrayscale()
     End Sub
 
     Private Sub ImageCorrectToolStripMenuItem_Click(sender As Object, e As EventArgs) Handles ImageCorrectToolStripMenuItem.Click

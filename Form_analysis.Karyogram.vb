@@ -7,8 +7,10 @@ Partial Public Class Form_analysis
     Private ReadOnly photoScroll As New HScrollBar With {.Dock = DockStyle.Bottom, .Enabled = False}
     Private ReadOnly photoVerticalScroll As New VScrollBar With {.Dock = DockStyle.Right, .Enabled = False}
     Private ReadOnly showPhotos As New ToolStripMenuItem("Karyogram") With {.CheckOnClick = True}
+    Private ReadOnly grayPhotos As New ToolStripMenuItem("Gray Scale") With {.CheckOnClick = True}
     Private ReadOnly savePhotos As New ToolStripMenuItem("Karyogram as PNG...")
     Private ReadOnly cutouts As New Dictionary(Of Integer, Bitmap)
+    Private ReadOnly grayCutouts As New Dictionary(Of Integer, Bitmap)
     Private ReadOnly centromeres As New Dictionary(Of Integer, Single)
     Private upperExtent As Single
     Private lowerExtent As Single
@@ -46,6 +48,8 @@ Partial Public Class Form_analysis
         diagrams.Panel1MinSize = 100
         diagrams.Panel2MinSize = 100
         InitializeAnalysisMenus()
+        AddHandler grayPhotos.CheckedChanged, Sub() meansureform.GrayScaleToolStripMenuItem.Checked = grayPhotos.Checked
+        UpdatePhotoGrayscale()
         AddHandler showPhotos.CheckedChanged, Sub() ApplyDiagramVisibility()
         AddHandler savePhotos.Click, AddressOf ExportPhotos
         AddHandler diagrams.Panel1.SizeChanged, AddressOf ResizeDiagram
@@ -95,8 +99,9 @@ Partial Public Class Form_analysis
 
     Private Sub InitializeAnalysisMenus()
         showPhotos.Text = If(ChineseAnalysisMenus, "???", "Karyogram")
+        grayPhotos.Text = If(ChineseAnalysisMenus, "??", "Gray Scale")
         savePhotos.Text = If(ChineseAnalysisMenus, "??? (PNG)...", "Karyogram as PNG...")
-        ViewToolStripMenuItem.DropDownItems.AddRange({showPhotos, MenuItem2})
+        ViewToolStripMenuItem.DropDownItems.AddRange({showPhotos, grayPhotos, MenuItem2})
         SaveToolStripMenuItem.DropDownItems.Insert(1, savePhotos)
         SaveToolStripMenuItem.DropDownItems.Insert(2, New ToolStripSeparator())
 
@@ -139,11 +144,20 @@ Partial Public Class Form_analysis
         ResizeDiagram()
     End Sub
 
+    Friend Sub UpdatePhotoGrayscale()
+        grayPhotos.Checked = meansureform.GrayScaleToolStripMenuItem.Checked
+        photos.Invalidate()
+    End Sub
+
     Private Sub ClearPhotos()
         For Each photo In cutouts.Values
             photo.Dispose()
         Next
         cutouts.Clear()
+        For Each photo In grayCutouts.Values
+            photo.Dispose()
+        Next
+        grayCutouts.Clear()
         centromeres.Clear()
     End Sub
 
@@ -424,6 +438,14 @@ Partial Public Class Form_analysis
                 Dim id = Range(pos)
                 Dim bmp As Bitmap = Nothing
                 If cutouts.TryGetValue(id, bmp) Then
+                    If grayPhotos.Checked Then
+                        Dim gray As Bitmap = Nothing
+                        If Not grayCutouts.TryGetValue(id, gray) Then
+                            gray = Form_meansure.CreateGrayscaleBitmap(bmp)
+                            grayCutouts.Add(id, gray)
+                        End If
+                        bmp = gray
+                    End If
                     g.DrawImage(bmp, bounds)
                 Else
                     g.DrawString("?", Font, Brushes.Gray, bounds, center)
