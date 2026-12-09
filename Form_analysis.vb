@@ -11,6 +11,7 @@ Public Class Form_analysis
     Dim axis_Pen As New Pen(Color.Black, 1)
 
     Private ReadOnly chromosomeBounds As New Dictionary(Of Integer, RectangleF)
+    Private chromosomeDragControl As Control
     Private dragSource As Integer
     Private dragTarget As Integer
     Private WithEvents reportUpdateTimer As New Timer With {.Interval = 250}
@@ -300,7 +301,7 @@ Public Class Form_analysis
     End Sub
 
     Private Sub ReportUpdateTick(sender As Object, e As EventArgs) Handles reportUpdateTimer.Tick
-        If dragSource <> 0 OrElse photoDrag <> 0 Then Return
+        If dragSource <> 0 Then Return
         FlushPendingReport()
     End Sub
 
@@ -395,14 +396,14 @@ Public Class Form_analysis
         chromosomeBounds.Clear()
         If PictureBox1.Height <= 10 Then Return
         PaintKaryoType(e.Graphics, PictureBox1.Width, PictureBox1.Height, onScreen:=True)
-        Using outline As New Pen(Color.Red, 2)
-            For Each position In New Integer() {dragSource, dragTarget}
-                Dim bounds As RectangleF
-                If chromosomeBounds.TryGetValue(position, bounds) Then
-                    outline.DashStyle = If(position = dragSource, DashStyle.Solid, DashStyle.Dash)
-                    e.Graphics.DrawRectangle(outline, bounds.X, bounds.Y, bounds.Width, bounds.Height)
-                End If
-            Next
+        Dim bounds As RectangleF
+        If chromosomeBounds.TryGetValue(dragSource, bounds) Then DrawDragOutline(e.Graphics, bounds, isSource:=True)
+        If chromosomeBounds.TryGetValue(dragTarget, bounds) Then DrawDragOutline(e.Graphics, bounds, isSource:=False)
+    End Sub
+
+    Private Shared Sub DrawDragOutline(canvas As Graphics, bounds As RectangleF, isSource As Boolean)
+        Using outline As New Pen(Color.Red, 2) With {.DashStyle = If(isSource, DashStyle.Solid, DashStyle.Dash)}
+            canvas.DrawRectangle(outline, bounds.X, bounds.Y, bounds.Width, bounds.Height)
         End Using
     End Sub
 
@@ -428,40 +429,68 @@ Public Class Form_analysis
         Return position
     End Function
 
-    Private Sub PictureBox1_MouseDown(sender As Object, e As MouseEventArgs) Handles PictureBox1.MouseDown
-        If e.Button <> MouseButtons.Left Then Return
-        dragSource = ChromosomeAt(e.Location, dropping:=False)
-        If dragSource = 0 Then Return
-        PictureBox1.Capture = True
-        PictureBox1.Cursor = Cursors.SizeAll
-        PictureBox1.Invalidate()
+    Private Function DragPosition(view As Control, location As Point, dropping As Boolean) As Integer
+        Return If(view Is PictureBox1, ChromosomeAt(location, dropping), PhotoPosition(location))
+    End Function
+
+    Private Sub ChromosomeDragMouseDown(sender As Object, e As MouseEventArgs) Handles PictureBox1.MouseDown
+        If e.Button <> MouseButtons.Left OrElse chromosomeDragControl IsNot Nothing Then Return
+        Dim view = DirectCast(sender, Control)
+        Dim source = DragPosition(view, e.Location, dropping:=False)
+        If source = 0 Then Return
+        chromosomeDragControl = view
+        dragSource = source
+        view.Capture = True
+        view.Cursor = Cursors.SizeAll
+        InvalidateDragOutlines()
     End Sub
 
-    Private Sub PictureBox1_MouseMove(sender As Object, e As MouseEventArgs) Handles PictureBox1.MouseMove
-        If dragSource = 0 Then
+    Private Sub ChromosomeDragMouseMove(sender As Object, e As MouseEventArgs) Handles PictureBox1.MouseMove
+        Dim view = DirectCast(sender, Control)
+        If chromosomeDragControl Is Nothing AndAlso view Is PictureBox1 Then
             PictureBox1.Cursor = If(ChromosomeAt(e.Location, dropping:=False) > 0, Cursors.Hand, Cursors.Default)
-            Return
         End If
-        Dim target = ChromosomeAt(e.Location, dropping:=True)
+        If chromosomeDragControl IsNot view Then Return
+        Dim target = DragPosition(view, e.Location, dropping:=True)
+        If target = dragSource Then target = 0
         If target = dragTarget Then Return
         dragTarget = target
-        PictureBox1.Invalidate()
+        InvalidateDragOutlines()
     End Sub
 
-    Private Sub PictureBox1_MouseUp(sender As Object, e As MouseEventArgs) Handles PictureBox1.MouseUp
-        If e.Button <> MouseButtons.Left OrElse dragSource = 0 Then Return
+    Private Sub ChromosomeDragMouseUp(sender As Object, e As MouseEventArgs) Handles PictureBox1.MouseUp
+        If e.Button <> MouseButtons.Left OrElse chromosomeDragControl IsNot sender Then Return
         Dim source = dragSource
-        Dim destination = ChromosomeAt(e.Location, dropping:=True)
-        PictureBox1.Capture = False
+        Dim destination = DragPosition(chromosomeDragControl, e.Location, dropping:=True)
+        EndChromosomeDrag()
         If destination > 0 Then SwapChromosomes(source, destination)
     End Sub
 
-    Private Sub PictureBox1_MouseCaptureChanged(sender As Object, e As EventArgs) Handles PictureBox1.MouseCaptureChanged
-        If PictureBox1.Capture OrElse dragSource = 0 Then Return
+    Private Sub ChromosomeDragCaptureChanged(sender As Object, e As EventArgs) Handles PictureBox1.MouseCaptureChanged
+        If chromosomeDragControl Is sender AndAlso Not chromosomeDragControl.Capture Then EndChromosomeDrag()
+    End Sub
+
+    Protected Overrides Function ProcessCmdKey(ByRef message As Message, keyData As Keys) As Boolean
+        If keyData = Keys.Escape AndAlso chromosomeDragControl IsNot Nothing Then
+            EndChromosomeDrag()
+            Return True
+        End If
+        Return MyBase.ProcessCmdKey(message, keyData)
+    End Function
+
+    Private Sub EndChromosomeDrag()
+        Dim view = chromosomeDragControl
+        chromosomeDragControl = Nothing
         dragSource = 0
         dragTarget = 0
-        PictureBox1.Cursor = Cursors.Default
-        PictureBox1.Invalidate()
+        view.Capture = False
+        view.Cursor = Cursors.Default
+        InvalidateDragOutlines()
+    End Sub
+
+    Private Sub InvalidateDragOutlines()
+        If PictureBox1.Visible Then PictureBox1.Invalidate()
+        If photos.Visible Then photos.Invalidate()
     End Sub
 
     Private Sub SaveResultToolStripMenuItem_Click(ByVal sender As System.Object, ByVal e As System.EventArgs) Handles SaveResultToolStripMenuItem.Click, MenuItem1.Click

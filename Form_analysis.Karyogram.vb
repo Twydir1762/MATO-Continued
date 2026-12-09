@@ -25,8 +25,6 @@ Partial Public Class Form_analysis
     Friend Property ChineseAnalysisMenus As Boolean
     Private analysisWheelFilterAttached As Boolean
     Private photoScale As Single
-    Private photoDrag As Integer
-    Private photoDrop As Integer
     Private hasMasks As Boolean
     Private Const GroupGap As Integer = 12
     Private Const PhotoRowGap As Integer = 12
@@ -58,28 +56,10 @@ Partial Public Class Form_analysis
         AddHandler photoVerticalScroll.ValueChanged, Sub() photos.Invalidate()
         AddHandler photoRows.ValueChanged, Sub() LayoutPhotos()
         AddHandler photos.Paint, Sub(sender, e) PaintPhotos(e.Graphics, True)
-        AddHandler photos.MouseDown, Sub(sender, e)
-                                         If e.Button <> MouseButtons.Left Then Return
-                                         photoDrag = PhotoPosition(e.Location)
-                                         photos.Capture = photoDrag > 0
-                                         photos.Invalidate()
-                                     End Sub
-        AddHandler photos.MouseMove, Sub(sender, e)
-                                         If photoDrag = 0 Then Return
-                                         photoDrop = PhotoPosition(e.Location)
-                                         photos.Invalidate()
-                                     End Sub
-        AddHandler photos.MouseUp, Sub(sender, e)
-                                       Dim source = photoDrag
-                                       Dim target = PhotoPosition(e.Location)
-                                       photos.Capture = False
-                                       If source > 0 AndAlso target > 0 Then SwapChromosomes(source, target)
-                                   End Sub
-        AddHandler photos.MouseCaptureChanged, Sub()
-                                                   photoDrag = 0
-                                                   photoDrop = 0
-                                                   photos.Invalidate()
-                                               End Sub
+        AddHandler photos.MouseDown, AddressOf ChromosomeDragMouseDown
+        AddHandler photos.MouseMove, AddressOf ChromosomeDragMouseMove
+        AddHandler photos.MouseUp, AddressOf ChromosomeDragMouseUp
+        AddHandler photos.MouseCaptureChanged, AddressOf ChromosomeDragCaptureChanged
         ApplyDiagramVisibility()
         AddHandler Me.Activated, Sub() RefreshPhotos()
         AddHandler Me.VisibleChanged, Sub() AttachAnalysisWheelFilter(Visible)
@@ -340,7 +320,7 @@ Partial Public Class Form_analysis
         Dim pointer = photos.PointToClient(pointerOnScreen)
         If Not photos.Visible OrElse Not photos.ClientRectangle.Contains(pointer) Then Return False
         If zooming Then
-            If photoDrag = 0 Then ZoomPhotos(pointer, steps)
+            If dragSource = 0 Then ZoomPhotos(pointer, steps)
         Else
             Const MkShift As Long = &H4L
             If message.Msg = MouseWheel AndAlso (wheel And MkShift) = 0 AndAlso photoVerticalScroll.Enabled Then
@@ -452,9 +432,10 @@ Partial Public Class Form_analysis
                 End If
                 g.DrawString(id.ToString(), Font, Brushes.Black,
                              New RectangleF(cell.Left, labelTop, cell.Width, photoLabelHeight - 1), center)
-                If interactive AndAlso (pos = photoDrag OrElse pos = photoDrop) Then
+                If interactive AndAlso (pos = dragSource OrElse pos = dragTarget) Then
                     Dim outlineTop = rowTop - 2
-                    g.DrawRectangle(Pens.Red, cell.X, outlineTop, cell.Width - 1, labelTop + photoLabelHeight - outlineTop)
+                    DrawDragOutline(g, New RectangleF(cell.X + 1, outlineTop, cell.Width - 2, labelTop + photoLabelHeight - outlineTop),
+                                    isSource:=pos = dragSource)
                 End If
             Next
         End Using
