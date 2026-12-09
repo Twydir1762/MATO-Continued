@@ -333,7 +333,12 @@ erh:
         'scale_unit = "unit"
         For i As Integer = 0 To 2048
             bchrom_list(i) = False
-            points_group(i) = New my_points(points_group_1, 0, 0, 0, points_group_2, 0, 0, 0)
+            Dim chromosome = TryCast(points_group(i), my_points)
+            If chromosome Is Nothing Then
+                points_group(i) = New my_points(points_group_1, 0, 0, 0, points_group_2, 0, 0, 0)
+            Else
+                chromosome.ClearMeasurement()
+            End If
             Range(i) = i
             data_id(i) = i
             longarm(i) = -1

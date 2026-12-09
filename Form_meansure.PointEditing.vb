@@ -38,6 +38,7 @@ Partial Public Class Form_meansure
         Dim resources As New System.ComponentModel.ComponentResourceManager(GetType(Form_meansure))
         editPointsButton.Image = DirectCast(resources.GetObject("EditPoints.Image"), Image)
         ToolStrip1.Items.Insert(ToolStrip1.Items.IndexOf(TS_Size) + 1, editPointsButton)
+        InitializeMaskTools()
         AddHandler editPointsButton.CheckedChanged, AddressOf TogglePointEditing
         AddHandler ListView1.SelectedIndexChanged, AddressOf EditSelectionChanged
         AddHandler ListView2.SelectedIndexChanged, AddressOf EditSelectionChanged
@@ -50,6 +51,7 @@ Partial Public Class Form_meansure
         selectedEditPoint = -1
         pointUndo.Clear()
         If editPointsButton.Checked Then
+            EndMask()
             StopWheelZoom()
             bPictureBoxDragging = False
             in_meansure = False
@@ -63,6 +65,7 @@ Partial Public Class Form_meansure
     End Sub
 
     Private Sub EndPointEditing()
+        EndMask()
         If editPointsButton.Checked Then editPointsButton.Checked = False
     End Sub
 
@@ -195,10 +198,7 @@ Partial Public Class Form_meansure
         Picture.Invalidate()
     End Sub
 
-    Private Sub InsertEditablePoint(e As MouseEventArgs)
-        If e.Button <> MouseButtons.Left Then Return
-        CancelPointDrag()
-        If FindEditPoint(e.Location).Id <> 0 Then Return
+    Private Function NearestArmSegment(position As Point, Optional inserting As Boolean = False) As (Id As Integer, Arm As Integer, Index As Integer, Location As Point)
         Dim bestDistance As Double = PointHitRadiusSquared
         Dim id As Integer = 0
         Dim insertAt As Integer
@@ -211,7 +211,7 @@ Partial Public Class Form_meansure
                 If Not IsEditableArm(candidateGroup, arm) Then Continue For
                 Dim points = ArmPoints(candidateGroup, arm)
                 Dim count = ArmCount(candidateGroup, arm)
-                If count >= points.Length - 1 Then Continue For
+                If inserting AndAlso count >= points.Length - 1 Then Continue For
                 For i = 0 To count - 1
                     Dim ax = points(i).X * CDbl(zoom_radio)
                     Dim ay = points(i).Y * CDbl(zoom_radio)
@@ -219,10 +219,10 @@ Partial Public Class Form_meansure
                     Dim dy = (points(i + 1).Y - points(i).Y) * CDbl(zoom_radio)
                     Dim squaredLength = dx * dx + dy * dy
                     If squaredLength = 0 Then Continue For
-                    Dim fraction = Math.Clamp(((e.X - ax) * dx + (e.Y - ay) * dy) / squaredLength, 0.0, 1.0)
+                    Dim fraction = Math.Clamp(((position.X - ax) * dx + (position.Y - ay) * dy) / squaredLength, 0.0, 1.0)
                     Dim x = ax + fraction * dx
                     Dim y = ay + fraction * dy
-                    Dim distance = (e.X - x) ^ 2 + (e.Y - y) ^ 2
+                    Dim distance = (position.X - x) ^ 2 + (position.Y - y) ^ 2
                     If distance < bestDistance OrElse (distance = bestDistance AndAlso id = 0) Then
                         bestDistance = distance
                         id = candidate
@@ -233,6 +233,18 @@ Partial Public Class Form_meansure
                 Next
             Next
         Next
+        Return (id, insertArm, insertAt, inserted)
+    End Function
+
+    Private Sub InsertEditablePoint(e As MouseEventArgs)
+        If e.Button <> MouseButtons.Left Then Return
+        CancelPointDrag()
+        If FindEditPoint(e.Location).Id <> 0 Then Return
+        Dim hit = NearestArmSegment(e.Location, inserting:=True)
+        Dim id = hit.Id
+        Dim insertArm = hit.Arm
+        Dim insertAt = hit.Index
+        Dim inserted = hit.Location
         If id = 0 Then Return
         EditList.Items(id - 1).Selected = True
         Dim group = DirectCast(points_group(id), my_points)
@@ -256,6 +268,33 @@ Partial Public Class Form_meansure
     End Sub
 
     Protected Overrides Function ProcessCmdKey(ByRef message As Message, keyData As Keys) As Boolean
+        If maskMode Then
+            If Not diameterInput.ContainsFocus Then
+                Select Case keyData
+                    Case Keys.D1, Keys.NumPad1
+                        SetSelectionTool(SelectionTool.Cursor)
+                        Return True
+                    Case Keys.D2, Keys.NumPad2
+                        SetSelectionTool(SelectionTool.Lasso)
+                        Return True
+                    Case Keys.D3, Keys.NumPad3
+                        SetSelectionTool(SelectionTool.Brush)
+                        Return True
+                End Select
+            End If
+            If keyData = Keys.Enter AndAlso selectionMode <> SelectionTool.Cursor Then
+                ApplySelectionEdits()
+                Return True
+            End If
+            If keyData = Keys.Escape Then
+                If selectionMode = SelectionTool.Cursor Then
+                    EndMask()
+                Else
+                    SetSelectionTool(SelectionTool.Cursor)
+                End If
+                Return True
+            End If
+        End If
         If EditingPoints Then
             Select Case keyData
                 Case Keys.Enter

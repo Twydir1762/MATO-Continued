@@ -46,6 +46,9 @@ Partial Class Form_analysis
         CheckBox1 = New CheckBox()
         SplitContainer1 = New SplitContainer()
         GroupBox2 = New GroupBox()
+        KaryogramOptions = New GroupBox()
+        RowsLabel = New Label()
+        photoRows = New NumericUpDown()
         NumericUpDown3 = New NumericUpDown()
         Label3 = New Label()
         Button2 = New Button()
@@ -63,6 +66,8 @@ Partial Class Form_analysis
         SplitContainer1.Panel2.SuspendLayout()
         SplitContainer1.SuspendLayout()
         GroupBox2.SuspendLayout()
+        KaryogramOptions.SuspendLayout()
+        CType(photoRows, ComponentModel.ISupportInitialize).BeginInit()
         CType(NumericUpDown3, ComponentModel.ISupportInitialize).BeginInit()
         CType(NumericUpDown2, ComponentModel.ISupportInitialize).BeginInit()
         CType(NumericUpDown1, ComponentModel.ISupportInitialize).BeginInit()
@@ -70,6 +75,8 @@ Partial Class Form_analysis
         ' 
         ' IdiogramToolStripMenuItem
         ' 
+        IdiogramToolStripMenuItem.Checked = True
+        IdiogramToolStripMenuItem.CheckOnClick = True
         IdiogramToolStripMenuItem.Name = "IdiogramToolStripMenuItem"
         IdiogramToolStripMenuItem.Size = New Size(168, 28)
         IdiogramToolStripMenuItem.Text = "Idiogram"
@@ -84,7 +91,7 @@ Partial Class Form_analysis
         ' 
         SaveGraphicToolStripMenuItem.Name = "SaveGraphicToolStripMenuItem"
         SaveGraphicToolStripMenuItem.Size = New Size(200, 28)
-        SaveGraphicToolStripMenuItem.Text = "Save Graphic"
+        SaveGraphicToolStripMenuItem.Text = "Ideogram as PNG..."
         ' 
         ' SaveToolStripMenuItem
         ' 
@@ -140,18 +147,19 @@ Partial Class Form_analysis
         ' 
         MenuItem4.Name = "MenuItem4"
         MenuItem4.Size = New Size(172, 24)
-        MenuItem4.Text = "Save Graphic"
+        MenuItem4.Text = "Ideogram as PNG..."
         ' 
         ' MenuItem2
         ' 
         MenuItem2.Name = "MenuItem2"
         MenuItem2.Size = New Size(172, 24)
-        MenuItem2.Text = "Idiogram"
+        MenuItem2.Text = "Group averages"
+        MenuItem2.CheckOnClick = True
         ' 
         ' ContextMenu2
         ' 
         ContextMenu2.ImageScalingSize = New Size(20, 20)
-        ContextMenu2.Items.AddRange(New ToolStripItem() {MenuItem2, MenuItem4, MenuItem3})
+        ContextMenu2.Items.AddRange(New ToolStripItem() {MenuItem4, MenuItem3})
         ContextMenu2.Name = "ContextMenu2"
         ContextMenu2.Size = New Size(173, 76)
         ' 
@@ -250,14 +258,15 @@ Partial Class Form_analysis
         ' 
         ' SplitContainer1.Panel2
         ' 
+        SplitContainer1.Panel2.Controls.Add(KaryogramOptions)
         SplitContainer1.Panel2.Controls.Add(GroupBox2)
         SplitContainer1.Panel2.Controls.Add(GroupBox1)
         SplitContainer1.Panel2.Controls.Add(RichTextBox1)
-        SplitContainer1.Size = New Size(850, 613)
+        SplitContainer1.Size = New Size(850, 677)
         SplitContainer1.SplitterWidth = 5
         SplitContainer1.SplitterDistance = 358
         SplitContainer1.Panel1MinSize = 160
-        SplitContainer1.Panel2MinSize = 250
+        SplitContainer1.Panel2MinSize = 314
         SplitContainer1.TabIndex = 13
         ' 
         ' GroupBox2
@@ -277,7 +286,7 @@ Partial Class Form_analysis
         GroupBox2.Size = New Size(263, 133)
         GroupBox2.TabIndex = 10
         GroupBox2.TabStop = False
-        GroupBox2.Text = "Paint"
+        GroupBox2.Text = "Ideogram"
         ' 
         ' NumericUpDown3
         ' 
@@ -343,17 +352,47 @@ Partial Class Form_analysis
         Label1.TabIndex = 0
         Label1.Text = "Space within group:"
         ' 
+        ' KaryogramOptions
+        '
+        KaryogramOptions.Controls.Add(RowsLabel)
+        KaryogramOptions.Controls.Add(photoRows)
+        KaryogramOptions.Location = New Point(3, 253)
+        KaryogramOptions.Name = "KaryogramOptions"
+        KaryogramOptions.Size = New Size(263, 57)
+        KaryogramOptions.TabIndex = 11
+        KaryogramOptions.TabStop = False
+        KaryogramOptions.Text = "Karyogram"
+        '
+        ' RowsLabel
+        '
+        RowsLabel.AutoSize = True
+        RowsLabel.Location = New Point(8, 24)
+        RowsLabel.Name = "RowsLabel"
+        RowsLabel.TabIndex = 0
+        RowsLabel.Text = "Rows:"
+        '
+        ' photoRows
+        '
+        photoRows.AccessibleName = "Number of karyogram rows"
+        photoRows.Location = New Point(183, 21)
+        photoRows.Maximum = 2048
+        photoRows.Minimum = 1
+        photoRows.Name = "photoRows"
+        photoRows.Size = New Size(74, 29)
+        photoRows.TabIndex = 1
+        photoRows.Value = 1
+        '
         ' Form_analysis
         ' 
         AutoScaleDimensions = New SizeF(10F, 21F)
         AutoScaleMode = AutoScaleMode.Font
-        ClientSize = New Size(850, 642)
+        ClientSize = New Size(850, 706)
         Controls.Add(SplitContainer1)
         Controls.Add(MenuStrip1)
         Font = New Font("微软雅黑", 9.75F, FontStyle.Regular, GraphicsUnit.Point)
         Icon = CType(resources.GetObject("$this.Icon"), Icon)
         Margin = New Padding(3, 5, 3, 5)
-        MinimumSize = New Size(550, 500)
+        MinimumSize = New Size(550, 560)
         Name = "Form_analysis"
         Text = "Analysis"
         MenuStrip1.ResumeLayout(False)
@@ -369,6 +408,9 @@ Partial Class Form_analysis
         SplitContainer1.ResumeLayout(False)
         GroupBox2.ResumeLayout(False)
         GroupBox2.PerformLayout()
+        KaryogramOptions.ResumeLayout(False)
+        KaryogramOptions.PerformLayout()
+        CType(photoRows, ComponentModel.ISupportInitialize).EndInit()
         CType(NumericUpDown3, ComponentModel.ISupportInitialize).EndInit()
         CType(NumericUpDown2, ComponentModel.ISupportInitialize).EndInit()
         CType(NumericUpDown1, ComponentModel.ISupportInitialize).EndInit()
@@ -404,6 +446,9 @@ Partial Class Form_analysis
     Friend WithEvents GroupBox1 As GroupBox
     Friend WithEvents SplitContainer1 As SplitContainer
     Friend WithEvents GroupBox2 As GroupBox
+    Friend WithEvents KaryogramOptions As GroupBox
+    Friend WithEvents RowsLabel As Label
+    Friend WithEvents photoRows As NumericUpDown
     Friend WithEvents Label2 As Label
     Friend WithEvents Label1 As Label
     Friend WithEvents NumericUpDown2 As NumericUpDown

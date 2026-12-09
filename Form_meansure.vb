@@ -30,6 +30,7 @@ Public Class Form_meansure
     Dim current_bmp As Bitmap
 
     Private Sub clear_view()
+        EndMask()
         ListView1.Items.Clear()
         ListView1.Items.Add(New ListViewItem({data_count.ToString, "", "", "0", "F"}))
         ListView1.Items(0).Selected = True
@@ -49,50 +50,54 @@ Public Class Form_meansure
         scale_unit = "px"
     End Sub
     Private Sub open_image(ByVal filename As String)
-        Dim mystream As IO.Stream
-        mystream = File.OpenRead(filename)
+        Dim photo As Bitmap
+        Using stream = File.OpenRead(filename), decoded = Image.FromStream(stream)
+            photo = New Bitmap(decoded)
+        End Using
+        StopWheelZoom()
+        Dim previousPhoto = Picture.Image
+        Dim previousBitmap = current_bmp
         image_path = filename
-        Picture.Image = Drawing.Image.FromStream(mystream)
-        Picture.ImageSize = Picture.Image.Size
         zoom_radio = 1
-        PicArea = Picture.Image.Size.Height * Picture.Image.Size.Width
-        mystream.Close()
-        current_bmp = New Bitmap(Picture.Image)
+        current_bmp = photo
+        Picture.Image = photo
+        Picture.ImageSize = photo.Size
+        PicArea = photo.Height * photo.Width
+        previousPhoto?.Dispose()
+        If previousBitmap IsNot previousPhoto Then previousBitmap?.Dispose()
     End Sub
     Private Sub find_image(ByVal filename As String)
-        Dim nuc_floder As String = filename.Substring(0, filename.LastIndexOf("\") + 1)
-        Dim pic_name As String = ""
-        If image_path.Contains("\") Then
-            pic_name = image_path.Substring(image_path.LastIndexOf("\") + 1)
-        Else
-            pic_name = image_path
-        End If
-        If File.Exists(image_path) = False And File.Exists(nuc_floder + pic_name) Then
-            image_path = nuc_floder + pic_name
-        End If
-        If File.Exists(image_path) Then
-
-            Dim mystream As IO.Stream
-
-            mystream = File.OpenRead(image_path)
-            image_path = image_path
-            Picture.Image = Drawing.Image.FromStream(mystream)
-            Picture.ImageSize = Picture.Image.Size
-            pic_W = Picture.ImageSize.Width
-            pic_H = Picture.ImageSize.Height
-            zoom_radio = 1
-            mystream.Close()
-        Else
-            If pic_W > 0 Then
-                Picture.ImageWidth = pic_W
-                Picture.ImageHeight = pic_H
+        Dim photoPath = image_path
+        If Not File.Exists(photoPath) Then
+            photoPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(filename)), Path.GetFileName(image_path))
+            If Not File.Exists(photoPath) Then
+                If pic_W > 0 Then
+                    Picture.ImageWidth = pic_W
+                    Picture.ImageHeight = pic_H
+                End If
+                MsgBox("The postion of linked photo has been changed, please load the photo manually.")
+                Return
             End If
-            MsgBox("The postion of linked photo has been changed, please load the photo manually.")
         End If
+        open_image(photoPath)
+        pic_W = Picture.ImageWidth
+        pic_H = Picture.ImageHeight
     End Sub
     Private Sub read_karyo(ByVal filename As String)
         EndPointEditing()
-        Dim sr As StreamReader = New StreamReader(filename)
+        ListView1.BeginUpdate()
+        Try
+            Using reader As New StreamReader(filename)
+                ReadKaryotypeData(filename, reader)
+            End Using
+            If ListView1.Items.Count > 0 Then ListView1.Items(ListView1.Items.Count - 1).Selected = True
+        Finally
+            ListView1.EndUpdate()
+            Picture.Invalidate()
+        End Try
+    End Sub
+
+    Private Sub ReadKaryotypeData(filename As String, sr As StreamReader)
         Dim data(5) As String
         Dim line As String = "start"
         ListView1.Items.Clear()
@@ -203,20 +208,16 @@ Public Class Form_meansure
                     For i As Integer = 1 To data_count
                         line = sr.ReadLine()
                         Dim my_line() As String = line.Split("|")
-                        points_group(i).points_type_1 = CInt(my_line(0))
-                        points_group(i).points_count_1 = CInt(my_line(1))
-                        points_group(i).points_value_1 = CSng(my_line(2))
-                        Dim my_points_1() As String = my_line(3).Split(";")
-                        For j = 0 To points_group(i).points_count_1
-                            points_group(i).points_group_1(j) = New Point(my_points_1(j).Split(",")(0), my_points_1(j).Split(",")(1))
-                        Next
-                        points_group(i).points_type_2 = CInt(my_line(4))
-                        points_group(i).points_count_2 = CInt(my_line(5))
-                        points_group(i).points_value_2 = CSng(my_line(6))
-                        Dim my_points_2() As String = my_line(7).Split(";")
-                        For j = 0 To points_group(i).points_count_2
-                            points_group(i).points_group_2(j) = New Point(my_points_2(j).Split(",")(0), my_points_2(j).Split(",")(1))
-                        Next
+                        Dim chromosome = DirectCast(points_group(i), my_points)
+                        chromosome.points_type_1 = CInt(my_line(0))
+                        chromosome.points_count_1 = CInt(my_line(1))
+                        chromosome.points_value_1 = CSng(my_line(2))
+                        chromosome.DecodeMask(If(my_line.Length > 8, my_line(8), String.Empty))
+                        ReadArmPoints(my_line(3), chromosome.points_group_1, chromosome.points_count_1)
+                        chromosome.points_type_2 = CInt(my_line(4))
+                        chromosome.points_count_2 = CInt(my_line(5))
+                        chromosome.points_value_2 = CSng(my_line(6))
+                        ReadArmPoints(my_line(7), chromosome.points_group_2, chromosome.points_count_2)
                     Next
                 End If
 
@@ -244,9 +245,15 @@ Public Class Form_meansure
                 End If
             Loop Until line Is Nothing
         End If
-        ListView1.Items(ListView1.Items.Count - 1).Selected = True
-        sr.Close()
     End Sub
+    Private Shared Sub ReadArmPoints(encoded As String, points As Point(), count As Integer)
+        Dim entries = encoded.Split(";"c)
+        For i = 0 To count
+            Dim coordinates = entries(i).Split(","c)
+            points(i) = New Point(CInt(coordinates(0)), CInt(coordinates(1)))
+        Next
+    End Sub
+
     Private Sub write_karyo(ByVal filename As String)
         Dim sw As StreamWriter = New StreamWriter(filename)
         ' Add some text to the file.
@@ -285,6 +292,8 @@ Public Class Form_meansure
             For j = 0 To points_group(i).points_count_2
                 new_line += points_group(i).points_group_2(j).X.ToString + "," + points_group(i).points_group_2(j).Y.ToString + ";"
             Next
+            Dim mask = DirectCast(points_group(i), my_points)
+            If mask.MaskRects.Length > 0 Then new_line &= "|" & mask.EncodeMask()
             sw.WriteLine(new_line)
         Next
         ' Arbitrary objects can also be written to the file.
@@ -433,11 +442,11 @@ Public Class Form_meansure
             Dim visible As RectangleF = e.ClipRectangle
             Dim margin = Math.Max(point_size + pen_circle.Width, font.GetHeight(e.Graphics))
             visible.Inflate(margin + e.Graphics.MeasureString(Str(data_count), font).Width, margin * 2)
-            DrawSaved(e.Graphics, 1, font, visible)
+            DrawSaved(e.Graphics, 1, font, visible, HideTracing)
         End Using
     End Sub
 
-    Private Sub DrawSaved(g As Graphics, my_radio As Single, draw_font As Font, visible As RectangleF?)
+    Private Sub DrawSaved(g As Graphics, my_radio As Single, draw_font As Font, visible As RectangleF?, Optional hideMeasurements As Boolean = False)
         If ScaleAxisToolStripMenuItem.Checked Then
             g.SmoothingMode = SmoothingMode.HighSpeed
 
@@ -446,6 +455,7 @@ Public Class Form_meansure
             g.DrawLine(scale_pen, CInt(10 * my_radio + scale_size / current_scale * zoom_radio) - 1, 31 * my_radio, CInt(10 * my_radio + scale_size / current_scale * zoom_radio) - 1, 37 * my_radio)
             g.DrawString(scale_size.ToString & scale_unit, draw_font, scale_brush, 18 * my_radio, 12 * my_radio)
         End If
+        If hideMeasurements Then Return
         ''显示网格
         'If GridToolStripMenuItem.Checked Then
         '    g.SmoothingMode = SmoothingMode.HighSpeed
@@ -975,16 +985,13 @@ Public Class Form_meansure
                 End If
             Case 1
                 Dim temp_data_count As Integer = data_count
-                If longarm(data_count) = -1 Or shortarm(data_count) = -1 Then
+                If SkipTrailingChromosome() Then
                     data_count -= 1
                 End If
                 If data_count > 0 Then
                     Dim CloseDialog As DialogResult
                     CloseDialog = MessageBox.Show("Save current result?", "Save", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Asterisk)
                     If CloseDialog = DialogResult.Yes Then
-                        If longarm(data_count) = -1 Or shortarm(data_count) = -1 Then
-                            data_count -= 1
-                        End If
                         Dim sfd As New SaveFileDialog
                         sfd.Filter = "Karyotype Files(*.karyo;*.nuc)|*.karyo;*.KARYO;*.nuc;*.NUC|Text Files(*.txt)|*.txt;*.TXT|ALL Files(*.*)|*.*"
                         sfd.FileName = ""
@@ -1179,13 +1186,16 @@ Public Class Form_meansure
     End Sub
     Private Sub Picture_Paint(ByVal sender As Object, ByVal e As System.Windows.Forms.PaintEventArgs) Handles Picture.PaintOverlay
         Try
-            Select Case mode_type
-                Case 0
-                    draw_lines(e.Graphics, 1, ListView2, False)
-                Case 1
-                    draw_lines(e.Graphics, 1, ListView1, False)
-            End Select
-            DrawEditablePoints(e)
+            If Not HideTracing Then
+                Select Case mode_type
+                    Case 0
+                        draw_lines(e.Graphics, 1, ListView2, False)
+                    Case 1
+                        draw_lines(e.Graphics, 1, ListView1, False)
+                End Select
+            End If
+            DrawMasks(e.Graphics)
+            If Not HideTracing Then DrawEditablePoints(e)
 
         Catch ex As Exception
             System.Windows.Forms.MessageBox.Show(ex.Message)
@@ -1193,17 +1203,25 @@ Public Class Form_meansure
     End Sub
 
     Private Sub Picture_MouseUp(ByVal sender As Object, ByVal e As System.Windows.Forms.MouseEventArgs) Handles Picture.MouseUp
+        If maskMode AndAlso e.Button <> MouseButtons.Middle Then
+            FinishMaskStroke(e)
+            Return
+        End If
         If EditPointsMouseUp(e) Then Return
         Try
             If e.Button = MouseButtons.Middle Or (e.Button = MouseButtons.Left And DisableLeftButtonDragToolStripMenuItem.Checked = False) Then
                 bPictureBoxDragging = False
-                Picture.Cursor = Cursors.Default
+                Picture.Cursor = If(maskMode AndAlso selectionMode <> SelectionTool.Cursor, Cursors.Cross, Cursors.Default)
             End If
         Catch ex As Exception
             MessageBox.Show(ex.Message)
         End Try
     End Sub
     Private Sub Picture_MouseDown(ByVal sender As Object, ByVal e As System.Windows.Forms.MouseEventArgs) Handles Picture.MouseDown
+        If maskMode AndAlso e.Button <> MouseButtons.Middle Then
+            BeginMaskStroke(e)
+            Return
+        End If
         If EditPointsMouseDown(e) Then Return
         Try
             If e.Button = MouseButtons.Middle Or (e.Button = MouseButtons.Left And DisableLeftButtonDragToolStripMenuItem.Checked = False) Then
@@ -1236,6 +1254,10 @@ Public Class Form_meansure
     End Sub
     Public CropImage = New Bitmap(225, 150)
     Private Sub Picture_MouseMove(ByVal sender As Object, ByVal e As System.Windows.Forms.MouseEventArgs) Handles Picture.MouseMove
+        If maskMode AndAlso e.Button <> MouseButtons.Middle Then
+            ExtendMaskStroke(e)
+            Return
+        End If
         If EditPointsMouseMove(e) Then Return
         Try
             If bPictureBoxDragging Then
@@ -1642,6 +1664,9 @@ Public Class Form_meansure
     Private Function FilterZoomWheel(ByRef message As Message) As Boolean Implements IMessageFilter.PreFilterMessage
         Const WmMouseWheel As Integer = &H20A
         Const MkControl As Long = &H8L
+        Const MkShift As Long = &H4L
+        Dim wheelKeys As Long = message.WParam.ToInt64()
+        Dim resizeBrush = brushMode AndAlso (wheelKeys And (MkControl Or MkShift)) = MkShift
         Select Case message.Msg
             Case &H100, &H101, &H104, &H105
                 If message.WParam.ToInt64() = CInt(Keys.ShiftKey) _
@@ -1658,7 +1683,7 @@ Public Class Form_meansure
                 StopWheelZoom()
                 Return False
             Case WmMouseWheel
-                If (message.WParam.ToInt64() And MkControl) = 0 Then
+                If (wheelKeys And MkControl) = 0 AndAlso Not resizeBrush Then
                     StopWheelZoom()
                     Return False
                 End If
@@ -1673,9 +1698,9 @@ Public Class Form_meansure
 
         Dim screenCoordinates As Long = message.LParam.ToInt64()
         Dim cursorOnScreen As New Point(SignedWord(screenCoordinates), SignedWord(screenCoordinates >> 16))
-        Dim cursorOnPanel As Point = Panel3.PointToClient(cursorOnScreen)
+        Dim cursorOnPanel As Point = Picture.PointToClient(cursorOnScreen)
         Dim cursorOnImage As Point = Picture.ScreenToImage(cursorOnScreen)
-        If Not Panel3.ClientRectangle.Contains(cursorOnPanel) _
+        If Not Picture.ClientRectangle.Contains(cursorOnPanel) _
             OrElse Not Picture.ImageRectangle.Contains(cursorOnImage) Then
             Return False
         End If
@@ -1683,6 +1708,12 @@ Public Class Form_meansure
         Dim wheelDelta As Integer = SignedWord(message.WParam.ToInt64() >> 16)
         If wheelDelta = 0 Then Return False
 
+        If resizeBrush Then
+            StopWheelZoom()
+            AdjustBrushDiameter(wheelDelta)
+            Return True
+        End If
+        If workingMask IsNot Nothing Then Return True
         StartWheelZoom(cursorOnPanel, cursorOnImage, wheelDelta)
         Return True
     End Function
@@ -1746,7 +1777,7 @@ Public Class Form_meansure
                                       CInt(zoomMeasurementPoints(i).Y * pointRatio))
         Next
         If in_meansure AndAlso zoomMeasurementPoints.Length < line_point.Length Then
-            Dim cursor As Point = Panel3.PointToClient(Control.MousePosition)
+            Dim cursor As Point = Picture.PointToClient(Control.MousePosition)
             line_point(zoomMeasurementPoints.Length) =
                 GetMeasurementPoint(New Point(cursor.X - left, cursor.Y - top), (ModifierKeys And Keys.Shift) <> 0)
         End If
@@ -2004,6 +2035,7 @@ Public Class Form_meansure
     End Sub
 
     Private Sub Picture_MouseDoubleClick(sender As Object, e As MouseEventArgs) Handles Picture.MouseDoubleClick
+        If maskMode Then Return
         If EditingPoints Then
             InsertEditablePoint(e)
             Return
@@ -2028,7 +2060,6 @@ Public Class Form_meansure
 
     Private Sub KaryotypeFileToolStripMenuItem_Click(sender As Object, e As EventArgs) Handles KaryotypeFileToolStripMenuItem.Click
         Try
-            GC.Collect()
             If longarm(1) <> -1 And shortarm(1) <> -1 Then
                 Dim CloseDialog As DialogResult
                 CloseDialog = MessageBox.Show("Open a new file will clean the current data!", "Open", MessageBoxButtons.YesNo, MessageBoxIcon.Asterisk)
@@ -2116,7 +2147,7 @@ Public Class Form_meansure
                     TextBox3.Text = shortarm(ListView1.SelectedIndices(0) + 1)
                 End If
             End If
-            Picture.Refresh()
+            Picture.Invalidate()
         Else
             TextBox2.Text = ""
             TextBox3.Text = ""
@@ -2124,7 +2155,7 @@ Public Class Form_meansure
             RadioButton2.Checked = False
             RadioButton3.Checked = False
             RadioButton4.Checked = False
-            Me.Refresh()
+            Picture.Invalidate()
         End If
     End Sub
 
@@ -2149,9 +2180,15 @@ Public Class Form_meansure
         End If
     End Sub
 
+    Private Function SkipTrailingChromosome() As Boolean
+        If data_count < 1 Then Return False
+        Dim group = DirectCast(points_group(data_count), my_points)
+        Return group.MaskRects.Length = 0 AndAlso (longarm(data_count) = -1 OrElse shortarm(data_count) = -1)
+    End Function
+
     Private Sub SaveFileToolStripMenuItem_Click(sender As Object, e As EventArgs) Handles SaveFileToolStripMenuItem.Click
         Dim temp_data_count As Integer = data_count
-        If longarm(data_count) = -1 Or shortarm(data_count) = -1 Then
+        If SkipTrailingChromosome() Then
             data_count -= 1
         End If
         If data_count > 0 Then
@@ -2281,6 +2318,7 @@ Public Class Form_meansure
     End Sub
 
     Private Sub Picture_MouseClick(sender As Object, e As MouseEventArgs) Handles Picture.MouseClick
+        If maskMode Then Return
         If EditingPoints Then Return
         Select Case operate
             Case "color"
@@ -2577,7 +2615,9 @@ Public Class Form_meansure
             CloseDialog = MessageBox.Show("Clear the current meansurement?", "Information", MessageBoxButtons.YesNo, MessageBoxIcon.Asterisk)
             If CloseDialog = DialogResult.Yes Then
                 GeneralToolStripMenuItem.Checked = False
+                EndMask()
                 mode_type = 1
+                UpdateMaskTools()
                 TabPage1.Parent = Nothing
                 TabPage2.Parent = TabControl1
                 ListView1.Visible = True
@@ -2609,7 +2649,9 @@ Public Class Form_meansure
             CloseDialog = MessageBox.Show("Clear the current meansurement?", "Information", MessageBoxButtons.YesNo, MessageBoxIcon.Asterisk)
             If CloseDialog = DialogResult.Yes Then
                 GeneralToolStripMenuItem.Checked = True
+                EndMask()
                 mode_type = 0
+                UpdateMaskTools()
                 TabPage2.Parent = Nothing
                 TabPage1.Parent = TabControl1
                 ListView2.Visible = True
@@ -2837,8 +2879,7 @@ Public Class Form_meansure
                     If delDialog = DialogResult.Yes Then
                         If data_count > 1 Then
                             For i As Integer = ListView2.SelectedIndices(0) + 1 To data_count - 1
-                                points_group(i) = New my_points(points_group(i + 1).points_group_1, points_group(i + 1).points_type_1, points_group(i + 1).points_count_1, points_group(i + 1).points_value_1,
-    points_group(i + 1).points_group_2, points_group(i + 1).points_type_2, points_group(i + 1).points_count_2, points_group(i + 1).points_value_2)
+                                points_group(i) = points_group(i + 1)
                                 ListView2.Items(i).SubItems(0).Text = i.ToString
                             Next
                             points_group(data_count) = New my_points(points_group_1, 0, 0, 0, points_group_2, 0, 0, 0)
@@ -2871,8 +2912,7 @@ Public Class Form_meansure
                     If delDialog = DialogResult.Yes Then
                         If data_count > 1 Then
                             For i As Integer = ListView1.SelectedIndices(0) + 1 To data_count - 1
-                                points_group(i) = New my_points(points_group(i + 1).points_group_1, points_group(i + 1).points_type_1, points_group(i + 1).points_count_1, points_group(i + 1).points_value_1,
-    points_group(i + 1).points_group_2, points_group(i + 1).points_type_2, points_group(i + 1).points_count_2, points_group(i + 1).points_value_2)
+                                points_group(i) = points_group(i + 1)
                                 ListView1.Items(i).SubItems(0).Text = i.ToString
                                 bchrom_list(i) = bchrom_list(i + 1)
                                 longarm(i) = longarm(i + 1)
@@ -2968,8 +3008,7 @@ Public Class Form_meansure
                         Dim temp_selected As Integer = ListView2.SelectedIndices(0)
                         For i As Integer = temp_selected + 1 To data_count
                             Dim j As Integer = data_count + temp_selected + 2 - i
-                            points_group(j) = New my_points(points_group(j - 1).points_group_1, points_group(j - 1).points_type_1, points_group(j - 1).points_count_1, points_group(j - 1).points_value_1,
-points_group(j - 1).points_group_2, points_group(j - 1).points_type_2, points_group(j - 1).points_count_2, points_group(j - 1).points_value_2)
+                            points_group(j) = points_group(j - 1)
                             ListView2.Items(i - 1).SubItems(0).Text = (i + 1).ToString
                         Next
                         points_group(temp_selected + 1) = New my_points(points_group_1, 0, 0, 0, points_group_2, 0, 0, 0)
@@ -2989,8 +3028,7 @@ points_group(j - 1).points_group_2, points_group(j - 1).points_type_2, points_gr
                         Dim temp_selected As Integer = ListView1.SelectedIndices(0)
                         For i As Integer = temp_selected + 1 To data_count
                             Dim j As Integer = data_count + temp_selected + 2 - i
-                            points_group(j) = New my_points(points_group(j - 1).points_group_1, points_group(j - 1).points_type_1, points_group(j - 1).points_count_1, points_group(j - 1).points_value_1,
-points_group(j - 1).points_group_2, points_group(j - 1).points_type_2, points_group(j - 1).points_count_2, points_group(j - 1).points_value_2)
+                            points_group(j) = points_group(j - 1)
                             bchrom_list(j) = bchrom_list(i + 1)
                             longarm(j) = longarm(j - 1)
                             shortarm(j) = shortarm(j - 1)
