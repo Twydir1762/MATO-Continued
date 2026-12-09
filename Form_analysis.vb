@@ -1,4 +1,5 @@
 ﻿Imports System.Drawing.Drawing2D
+Imports System.Runtime.InteropServices
 Public Class Form_analysis
 
 
@@ -12,6 +13,15 @@ Public Class Form_analysis
     Private ReadOnly chromosomeBounds As New Dictionary(Of Integer, RectangleF)
     Private dragSource As Integer
     Private dragTarget As Integer
+    Private WithEvents reportUpdateTimer As New Timer With {.Interval = 250}
+
+    Private Const GetReportScrollPosition As Integer = &H4DD
+    Private Const SetReportScrollPosition As Integer = &H4DE
+
+    <DllImport("user32.dll", EntryPoint:="SendMessageW")>
+    Private Shared Function SendScrollMessage(window As IntPtr, message As Integer, wParam As IntPtr, ByRef position As Point) As IntPtr
+    End Function
+
     Private Const DiagramLabelGap As Integer = 8
     Private ReadOnly Property DiagramLabelHeight As Integer
         Get
@@ -284,8 +294,46 @@ Public Class Form_analysis
         Range(second) = chromosome
         If CheckBox1.Checked Then ReRange()
         LayoutPhotos()
+        PictureBox1.Invalidate()
+        reportUpdateTimer.Stop()
+        reportUpdateTimer.Start()
+    End Sub
+
+    Private Sub ReportUpdateTick(sender As Object, e As EventArgs) Handles reportUpdateTimer.Tick
+        If dragSource <> 0 OrElse photoDrag <> 0 Then Return
+        FlushPendingReport()
+    End Sub
+
+    Friend Sub CancelPendingReport()
+        reportUpdateTimer.Stop()
+    End Sub
+
+    Friend Sub FlushPendingReport()
+        If Not reportUpdateTimer.Enabled Then Return
+        CancelPendingReport()
         info()
-        Me.Refresh()
+    End Sub
+
+    Friend Sub SetReportText(report As String)
+        CancelPendingReport()
+        If Not RichTextBox1.IsHandleCreated Then
+            RichTextBox1.Text = report
+            Return
+        End If
+
+        Dim window = RichTextBox1.Handle
+        Dim scroll As Point
+        SendScrollMessage(window, GetReportScrollPosition, IntPtr.Zero, scroll)
+        Dim start = RichTextBox1.SelectionStart
+        Dim length = RichTextBox1.SelectionLength
+        RichTextBox1.Text = report
+        start = Math.Min(start, RichTextBox1.TextLength)
+        RichTextBox1.Select(start, Math.Min(length, RichTextBox1.TextLength - start))
+        SendScrollMessage(window, SetReportScrollPosition, IntPtr.Zero, scroll)
+    End Sub
+
+    Private Sub DisposeReportTimer(sender As Object, e As EventArgs) Handles MyBase.Disposed
+        reportUpdateTimer.Dispose()
     End Sub
 
     Private Sub Form5_Load(ByVal sender As System.Object, ByVal e As System.EventArgs) Handles MyBase.Load
@@ -424,6 +472,7 @@ Public Class Form_analysis
         sfd.CheckPathExists = True
         Dim resultdialog As DialogResult = sfd.ShowDialog()
         If resultdialog = DialogResult.OK Then
+            FlushPendingReport()
             RichTextBox1.SaveFile(sfd.FileName, RichTextBoxStreamType.PlainText)
         End If
     End Sub

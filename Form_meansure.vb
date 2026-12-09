@@ -255,6 +255,7 @@ Public Class Form_meansure
     End Sub
 
     Private Sub write_karyo(ByVal filename As String)
+        Analysisform.FlushPendingReport()
         Dim sw As StreamWriter = New StreamWriter(filename)
         ' Add some text to the file.
         Dim line As Integer

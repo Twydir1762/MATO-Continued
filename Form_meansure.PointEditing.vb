@@ -436,7 +436,7 @@ Partial Public Class Form_meansure
             info()
             Analysisform.Invalidate()
         Else
-            Analysisform.RichTextBox1.Clear()
+            Analysisform.SetReportText(String.Empty)
         End If
         Picture.Invalidate()
     End Sub

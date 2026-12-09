@@ -1,6 +1,7 @@
 ﻿
 Imports System.Globalization.CultureInfo
 Imports System.Math
+Imports System.Text
 Module Module_meansure
     Public exepath As String
     Public mode_type As Integer = 0
@@ -325,6 +326,7 @@ erh:
         End If
     End Function
     Public Sub clear_result()
+        Analysisform.CancelPendingReport()
         data_count = 1
         last_type = 0
         pic_H = -1
@@ -496,28 +498,28 @@ erh:
             DI = CG * CV / 100
             AI = CV * CI / 100
 
-            Analysisform.RichTextBox1.Text = "Karyotype asymmetry degree (Stebbins, 1971): "
+            Dim report As New StringBuilder("Karyotype asymmetry degree (Stebbins, 1971): ")
             If Above2 / (data_count - bchrom) < 0.01 Then
-                Analysisform.RichTextBox1.AppendText("1")
+                report.Append("1")
             Else
                 If Above2 / (data_count - bchrom) < 0.5 Then
-                    Analysisform.RichTextBox1.AppendText("2")
+                    report.Append("2")
                 Else
                     If Above2 / (data_count - bchrom) < 0.99 Then
-                        Analysisform.RichTextBox1.AppendText("3")
+                        report.Append("3")
                     Else
-                        Analysisform.RichTextBox1.AppendText("4")
+                        report.Append("4")
                     End If
                 End If
             End If
 
             If armplus(data_count - bchrom) / armplus(1) < 2 Then
-                Analysisform.RichTextBox1.AppendText("A" + Chr(13))
+                report.Append("A" + Chr(13))
             Else
                 If armplus(data_count - bchrom) / armplus(1) <= 4 Then
-                    Analysisform.RichTextBox1.AppendText("B" + Chr(13))
+                    report.Append("B" + Chr(13))
                 Else
-                    Analysisform.RichTextBox1.AppendText("C" + Chr(13))
+                    report.Append("C" + Chr(13))
                 End If
             End If
 
@@ -527,79 +529,78 @@ erh:
                 ChromType(longarm(k) / (shortarm(k) + 0.0001), k)
             Next
 
-            Analysisform.RichTextBox1.AppendText("Karyotype formula (Levan et al., 1964): " + "2n = " + Str(times) + "x = ")
+            report.Append("Karyotype formula (Levan et al., 1964): " + "2n = " + Str(times) + "x = ")
             For k As Integer = 1 To 6
                 If typenum(k) > 0 Then
                     If sat(k) > 0 Then
-                        Analysisform.RichTextBox1.AppendText(Str(typenum(k)) + typestr(k) + "(" + Str(sat(k)).Replace(" ", "") + "sat)" + " +")
+                        report.Append(Str(typenum(k)) + typestr(k) + "(" + Str(sat(k)).Replace(" ", "") + "sat)" + " +")
                     Else
-                        Analysisform.RichTextBox1.AppendText(Str(typenum(k)) + typestr(k) + " +")
+                        report.Append(Str(typenum(k)) + typestr(k) + " +")
                     End If
                 End If
             Next
-            If Analysisform.RichTextBox1.Text.EndsWith("+") Then
-                Analysisform.RichTextBox1.Text = Analysisform.RichTextBox1.Text.Remove(Analysisform.RichTextBox1.Text.Length - 1, 1)
-            End If
+            If report(report.Length - 1) = "+"c Then report.Length -= 1
             Array.Sort(temps_sort, temps)
             Array.Sort(templ_sort, templ)
 
-            Analysisform.RichTextBox1.AppendText(Chr(13) + "Original Table (L: long arms; S: short arms; 0: no satellite; 1: on the long arm; 2: on the short arm; 3: intercalary satellite)" + Chr(13) + "ID	L	S	L+S	L-S	L/S	Group ID	Satellites" + Chr(13))
+            report.Append(Chr(13) + "Original Table (L: long arms; S: short arms; 0: no satellite; 1: on the long arm; 2: on the short arm; 3: intercalary satellite)" + Chr(13) + "ID	L	S	L+S	L-S	L/S	Group ID	Satellites" + Chr(13))
             For k As Integer = 1 To data_count
-                Analysisform.RichTextBox1.AppendText(k.ToString + "	" + (longarm(k)).ToString("F2") + "	" + (shortarm(k)).ToString("F2") + "	" + (longarm(k) + shortarm(k)).ToString("F2") + "	" + (longarm(k) - shortarm(k)).ToString("F2") + "	")
-                Analysisform.RichTextBox1.AppendText((longarm(k) / (shortarm(k) + 0.0001)).ToString("F2") + "	" + (((Array.IndexOf(Range, k) - 1) - (Array.IndexOf(Range, k) - 1) Mod times) / times + 1).ToString("F0") + "	" + suiarm(k).ToString("F0") + Chr(13))
+                report.Append(k.ToString + "	" + (longarm(k)).ToString("F2") + "	" + (shortarm(k)).ToString("F2") + "	" + (longarm(k) + shortarm(k)).ToString("F2") + "	" + (longarm(k) - shortarm(k)).ToString("F2") + "	")
+                report.Append((longarm(k) / (shortarm(k) + 0.0001)).ToString("F2") + "	" + (((Array.IndexOf(Range, k) - 1) - (Array.IndexOf(Range, k) - 1) Mod times) / times + 1).ToString("F0") + "	" + suiarm(k).ToString("F0") + Chr(13))
             Next
 
 
-            Analysisform.RichTextBox1.AppendText(Chr(13) + "Haploid Table")
-            Analysisform.RichTextBox1.AppendText(Chr(13) + "Group ID	L	S	L+S	L-S	S/L+S(%)	L/S	" + Chr(13))
+            report.Append(Chr(13) + "Haploid Table")
+            report.Append(Chr(13) + "Group ID	L	S	L+S	L-S	S/L+S(%)	L/S	" + Chr(13))
             For k As Integer = 1 To (data_count - bchrom) / times
-                Analysisform.RichTextBox1.AppendText(Str(k) + "	" + (templ(k * times)).ToString("F2") + "	")
-                Analysisform.RichTextBox1.AppendText((temps(k * times)).ToString("F2") + "	")
-                Analysisform.RichTextBox1.AppendText((temps(k * times) + templ(k * times)).ToString("F2") + "	")
-                Analysisform.RichTextBox1.AppendText((templ(k * times) - temps(k * times)).ToString("F2") + "	")
-                Analysisform.RichTextBox1.AppendText((temps(k * times) / (templ(k * times) + temps(k * times)) * 100).ToString("F2") + "	")
-                Analysisform.RichTextBox1.AppendText((templ(k * times) / (temps(k * times) + 0.0001)).ToString("F2") + Chr(13))
+                report.Append(Str(k) + "	" + (templ(k * times)).ToString("F2") + "	")
+                report.Append((temps(k * times)).ToString("F2") + "	")
+                report.Append((temps(k * times) + templ(k * times)).ToString("F2") + "	")
+                report.Append((templ(k * times) - temps(k * times)).ToString("F2") + "	")
+                report.Append((temps(k * times) / (templ(k * times) + temps(k * times)) * 100).ToString("F2") + "	")
+                report.Append((templ(k * times) / (temps(k * times) + 0.0001)).ToString("F2") + Chr(13))
             Next
 
-            Analysisform.RichTextBox1.AppendText(Chr(13) + "Karyotype parameters table")
-            Analysisform.RichTextBox1.AppendText(Chr(13) + "x	2n	THL	CVCI	CVCL	MCA" + Chr(13))
-            Analysisform.RichTextBox1.AppendText(((data_count - bchrom) / times).ToString + "	" + (data_count - bchrom).ToString + "	" + (sumarm / times).ToString("F2") + "	" + CI.ToString("F2") + "	" + CV.ToString("F2") + "	" + mca.ToString("F2") + "	" + Chr(13))
+            report.Append(Chr(13) + "Karyotype parameters table")
+            report.Append(Chr(13) + "x	2n	THL	CVCI	CVCL	MCA" + Chr(13))
+            report.Append(((data_count - bchrom) / times).ToString + "	" + (data_count - bchrom).ToString + "	" + (sumarm / times).ToString("F2") + "	" + CI.ToString("F2") + "	" + CV.ToString("F2") + "	" + mca.ToString("F2") + "	" + Chr(13))
 
 
-            Analysisform.RichTextBox1.AppendText(Chr(13) + "The relative length")
-            Analysisform.RichTextBox1.AppendText(Chr(13) + "Group	" + "L(%)	S(%)	L+S (%)	" + "L/S	" + "Type" + Chr(13))
+            report.Append(Chr(13) + "The relative length")
+            report.Append(Chr(13) + "Group	" + "L(%)	S(%)	L+S (%)	" + "L/S	" + "Type" + Chr(13))
             For k As Integer = 1 To (data_count - bchrom) / times
-                Analysisform.RichTextBox1.AppendText(Str(k) + "	")
-                Analysisform.RichTextBox1.AppendText((templ(k * times) * times / sumarm * 100).ToString("F2") + "	")
-                Analysisform.RichTextBox1.AppendText((temps(k * times) * times * 100 / sumarm).ToString("F2") + "	")
-                Analysisform.RichTextBox1.AppendText((templ(k * times) / sumarm * times * 100).ToString("F2") + "+" + (temps(k * times) * 100 * times / sumarm).ToString("F2") + "=" + (temps(k * times) * 100 * times / sumarm + templ(k * times) * 100 * times / sumarm).ToString("F2") + "	")
-                Analysisform.RichTextBox1.AppendText((templ(k * times) / (temps(k * times) + 0.0001)).ToString("F2") + "	" + chtype(k * times) + Chr(13))
+                report.Append(Str(k) + "	")
+                report.Append((templ(k * times) * times / sumarm * 100).ToString("F2") + "	")
+                report.Append((temps(k * times) * times * 100 / sumarm).ToString("F2") + "	")
+                report.Append((templ(k * times) / sumarm * times * 100).ToString("F2") + "+" + (temps(k * times) * 100 * times / sumarm).ToString("F2") + "=" + (temps(k * times) * 100 * times / sumarm + templ(k * times) * 100 * times / sumarm).ToString("F2") + "	")
+                report.Append((templ(k * times) / (temps(k * times) + 0.0001)).ToString("F2") + "	" + chtype(k * times) + Chr(13))
             Next
 
-            Analysisform.RichTextBox1.AppendText(Chr(13) + "ID	" + "L(%)	S(%)	L+S (%)	" + "L/S	" + "Type" + Chr(13))
+            report.Append(Chr(13) + "ID	" + "L(%)	S(%)	L+S (%)	" + "L/S	" + "Type" + Chr(13))
             For k As Integer = 1 To data_count
-                Analysisform.RichTextBox1.AppendText(k.ToString + "	" + (longarm(k) / sumarm * 100).ToString("F2") + "	" + (shortarm(k) * 100 / sumarm).ToString("F2") + "	" + (longarm(k) / sumarm * 100).ToString("F2") + "+" + (shortarm(k) * 100 / sumarm).ToString("F2") + "=" + ((longarm(k) + shortarm(k)) * 100 / sumarm).ToString("F2") + "	" + (longarm(k) / (shortarm(k) + 0.0001)).ToString("F2") + "	" + chtype(k) + Chr(13))
+                report.Append(k.ToString + "	" + (longarm(k) / sumarm * 100).ToString("F2") + "	" + (shortarm(k) * 100 / sumarm).ToString("F2") + "	" + (longarm(k) / sumarm * 100).ToString("F2") + "+" + (shortarm(k) * 100 / sumarm).ToString("F2") + "=" + ((longarm(k) + shortarm(k)) * 100 / sumarm).ToString("F2") + "	" + (longarm(k) / (shortarm(k) + 0.0001)).ToString("F2") + "	" + chtype(k) + Chr(13))
             Next
 
-            Analysisform.RichTextBox1.AppendText(Chr(13) + "Other Information" + Chr(13))
-            Analysisform.RichTextBox1.AppendText("longest/shortest = " + (armplus(data_count - bchrom) / armplus(1)).ToString("F2") + Chr(13))
-            Analysisform.RichTextBox1.AppendText("The total haploid length of the chromosome set (Peruzzi et al., 2009), THL = " + (sumarm / times).ToString("F2") + Chr(13))
-            Analysisform.RichTextBox1.AppendText("Coefficient of Variation of Centromeric Index (Paszko, 2006), CVCI = " + CI.ToString("F2") + Chr(13))
-            Analysisform.RichTextBox1.AppendText("Coefficient of Variation of Chromosome Length (Paszko, 2006), CVCL = " + CV.ToString("F2") + Chr(13))
-            Analysisform.RichTextBox1.AppendText("Mean Centromeric Asymmetry (Peruzzi and Eroglu, 2013), MCA = " + mca.ToString("F2") + Chr(13))
-            Analysisform.RichTextBox1.AppendText("Number of chromosome which (long arm/short arm) > 2: " + Str(Above2) + " (" + (Above2 / (data_count - bchrom) * 100).ToString("F2") + "%)" + Chr(13))
+            report.Append(Chr(13) + "Other Information" + Chr(13))
+            report.Append("longest/shortest = " + (armplus(data_count - bchrom) / armplus(1)).ToString("F2") + Chr(13))
+            report.Append("The total haploid length of the chromosome set (Peruzzi et al., 2009), THL = " + (sumarm / times).ToString("F2") + Chr(13))
+            report.Append("Coefficient of Variation of Centromeric Index (Paszko, 2006), CVCI = " + CI.ToString("F2") + Chr(13))
+            report.Append("Coefficient of Variation of Chromosome Length (Paszko, 2006), CVCL = " + CV.ToString("F2") + Chr(13))
+            report.Append("Mean Centromeric Asymmetry (Peruzzi and Eroglu, 2013), MCA = " + mca.ToString("F2") + Chr(13))
+            report.Append("Number of chromosome which (long arm/short arm) > 2: " + Str(Above2) + " (" + (Above2 / (data_count - bchrom) * 100).ToString("F2") + "%)" + Chr(13))
             '变异系数(coefficient of variation)
-            Analysisform.RichTextBox1.AppendText("---------------------------------------------------" + Chr(13))
-            Analysisform.RichTextBox1.AppendText("Note: The following karyotype asymmetry coefficients are seldom used nowadays and are provided here solely for reference purposes." + Chr(13))
-            Analysisform.RichTextBox1.AppendText("The Karyotype asymmetry index (Arano, 1963), AsK% = " + (sumlongarm / sumarm * 100).ToString("F2") + "%" + Chr(13))
-            Analysisform.RichTextBox1.AppendText("The total form percent (Huziwara, 1962), TF% = " + ((1 - sumlongarm / sumarm) * 100).ToString("F2") + "%" + Chr(13))
-            Analysisform.RichTextBox1.AppendText("The index of Karyotype symmetry (Greilhuber and Speta, 1976), Syi = " + (((sumarm - sumlongarm) / sumlongarm) * 100).ToString("F2") + "%" + Chr(13))
-            Analysisform.RichTextBox1.AppendText("The index of chromosomal size resemblance (Greilhuber and Speta, 1976), Rec = " + ((sumarm / armplus(data_count - bchrom) / (data_count - bchrom)) * 100).ToString("F2") + "%" + Chr(13))
-            Analysisform.RichTextBox1.AppendText("The intra chromosomal asymmetry index (Romero Zarco, 1986), A1 = " + A1.ToString("F2") + Chr(13))
-            Analysisform.RichTextBox1.AppendText("The inter chromosomal asymmetry index( Romero Zarco, 1986), A2 = " + A2.ToString("F2") + Chr(13))
-            Analysisform.RichTextBox1.AppendText("The degree of asymmetry of Karyotype (Watanabe et al., 1999), A = " + A3.ToString("F2") + Chr(13))
-            Analysisform.RichTextBox1.AppendText("The dispersion index (Lavania and Srivastava, 1992), DI = " + DI.ToString("F2") + Chr(13))
-            Analysisform.RichTextBox1.AppendText("The asymmetry index (Paszko, 2006), AI = " + AI.ToString("F2") + Chr(13))
+            report.Append("---------------------------------------------------" + Chr(13))
+            report.Append("Note: The following karyotype asymmetry coefficients are seldom used nowadays and are provided here solely for reference purposes." + Chr(13))
+            report.Append("The Karyotype asymmetry index (Arano, 1963), AsK% = " + (sumlongarm / sumarm * 100).ToString("F2") + "%" + Chr(13))
+            report.Append("The total form percent (Huziwara, 1962), TF% = " + ((1 - sumlongarm / sumarm) * 100).ToString("F2") + "%" + Chr(13))
+            report.Append("The index of Karyotype symmetry (Greilhuber and Speta, 1976), Syi = " + (((sumarm - sumlongarm) / sumlongarm) * 100).ToString("F2") + "%" + Chr(13))
+            report.Append("The index of chromosomal size resemblance (Greilhuber and Speta, 1976), Rec = " + ((sumarm / armplus(data_count - bchrom) / (data_count - bchrom)) * 100).ToString("F2") + "%" + Chr(13))
+            report.Append("The intra chromosomal asymmetry index (Romero Zarco, 1986), A1 = " + A1.ToString("F2") + Chr(13))
+            report.Append("The inter chromosomal asymmetry index( Romero Zarco, 1986), A2 = " + A2.ToString("F2") + Chr(13))
+            report.Append("The degree of asymmetry of Karyotype (Watanabe et al., 1999), A = " + A3.ToString("F2") + Chr(13))
+            report.Append("The dispersion index (Lavania and Srivastava, 1992), DI = " + DI.ToString("F2") + Chr(13))
+            report.Append("The asymmetry index (Paszko, 2006), AI = " + AI.ToString("F2") + Chr(13))
+            Analysisform.SetReportText(report.ToString())
 
         Catch ex As Exception
             MsgBox(ex.Message)
