@@ -176,18 +176,8 @@ Public Class Form_meansure
                             suiarm(i) = data(3)
                             Range(i) = data(4)
                             If ListView1.Items.Count - 1 < i Then
-                                If data.Length = 6 Then
-                                    ListView1.Items.Add(New ListViewItem({i.ToString, data(1), data(2), data(3), data(5)}))
-                                    If data(5) = "T" Then
-                                        bchrom_list(i) = True
-                                    Else
-                                        bchrom_list(i) = False
-                                    End If
-
-                                Else
-                                    ListView1.Items.Add(New ListViewItem({i.ToString, data(1), data(2), data(3), "F"}))
-
-                                End If
+                                bchrom_list(i) = data.Length >= 6 AndAlso data(5) = "T"
+                                ListView1.Items.Add(New ListViewItem({i.ToString, data(1), data(2), data(3), If(bchrom_list(i), "T", "F")}))
                             End If
 
                             'If Resultform.CheckedListBox1.Items.Count - 1 < i Then
@@ -269,7 +259,8 @@ Public Class Form_meansure
         sw.WriteLine("UNIT=" + scale_unit)
         sw.WriteLine("Data;")
         For line = 1 To data_count
-            sw.WriteLine(Str(data_id(line)) + ";" + Str(longarm(line)) + ";" + Str(shortarm(line)) + ";" + Str(suiarm(line)) + ";" + Str(Range(line)))
+            sw.WriteLine(Str(data_id(line)) + ";" + Str(longarm(line)) + ";" + Str(shortarm(line)) + ";" +
+                         Str(suiarm(line)) + ";" + Str(Range(line)) + ";" + If(bchrom_list(line), "T", "F"))
         Next
         sw.WriteLine("Analyse;")
         sw.WriteLine(Analysisform.RichTextBox1.Text)
@@ -1058,12 +1049,16 @@ Public Class Form_meansure
             PictureZoom.Dock = DockStyle.Fill
             PictureZoom.SizeMode = PictureBoxSizeMode.Zoom
 
-            For Each element As Control In New Control() {TabControl1, ListView1, ListView2}
+            ' The splitter can give the table less space than it had in the designer.
+            Dim heightChange = verticalSplit.Panel2.ClientSize.Height - TabControl1.Height
+            TabControl1.Dock = DockStyle.Fill
+            verticalSplit.Panel2.Controls.Add(TabControl1)
+            For Each element As Control In New Control() {ListView1, ListView2}
                 Dim original = element.Bounds
                 element.Anchor = AnchorStyles.Top Or AnchorStyles.Left
                 verticalSplit.Panel2.Controls.Add(element)
                 element.SetBounds(original.Left - rightLeft, original.Top - tableTop,
-                                  original.Width, original.Height)
+                                  original.Width, original.Height + heightChange)
                 element.Anchor = AnchorStyles.Top Or AnchorStyles.Bottom Or AnchorStyles.Left Or AnchorStyles.Right
             Next
             verticalSplit.Panel1Collapsed = True
